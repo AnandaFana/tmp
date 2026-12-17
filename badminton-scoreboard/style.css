@@ -99,7 +99,8 @@ time{color:var(--sub);font-size:13px}
 .matrix .blank{background:#eef6f8;color:#366272;font-size:20px;font-weight:400}
 .win{background:#c3f2f0;color:#035468}
 .loss{background:#edf0f4;color:#425266}
-.matrix .dim{opacity:.43}
+.matrix.single{grid-template-columns:32px repeat(5,1fr);min-height:0;row-gap:7px}
+.matrix.single button:not(.blank){font-size:clamp(14px,4vw,17px)}
 .empty{text-align:center;padding:24px 0}
 #tools{justify-content:center;gap:2px 20px;flex-wrap:wrap;font-size:14px;color:var(--deep);margin:21px 0 8px}
 #clear{color:#9c4137}

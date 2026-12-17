@@ -23,7 +23,15 @@ function notify(msg){
 function time(at){return new Date(at+8*3600000).toISOString().slice(11,19);}
 const current=id=>state.scores[id]||{status:'empty',version:0,a:null,b:null};
 const done=id=>current(id).status==='done';
-const label=s=>s.status==='done'?s.a+' : '+s.b:'未录入';
+// Only reorder the display. Drafts, winner buttons and writes use the game's fixed a/b keys.
+function gameView(id,first=team){
+  const m=index[id], sides=first===m.b?['b','a']:['a','b'];
+  const [left,right]=sides.map(k=>m[k]);
+  const label=s=>s.status==='empty'?'未录入':s[sides[0]]+' : '+s[sides[1]];
+  const line=(s,empty='已撤销')=>left+' '+(s.status==='empty'?empty:label(s))+' '+right;
+  return {left,right,sides,label,line};
+}
+const scoreValues=a=>({a:a.winner==='a'?21:a.loser,b:a.winner==='b'?21:a.loser});
 const teamBadge=t=>'<span class="badge t'+t+'">'+t+'</span>';
 const arrow='<svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4l6 6-6 6"/></svg>';
 const grid='<svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 2h16v16H2ZM2 10h16M10 2v16"/></svg>';
@@ -44,41 +52,46 @@ function drawBoard(){
       '<span class="ordinal">'+(!n?'–':r.rank)+'</span>'+teamBadge(r.team)+'<strong>'+r.points+'</strong>'+
       r.split.map(x=>'<span>'+x+'</span>').join('')+'<span class="left">'+r.left+'<small> 场</small></span></button>').join('')+
       '<p class="note">三项实际得分相加，输球也计分。'+(tied&&n?'同分并列，按队名展示。':'总分相同则并列。')+'</p>';
+  const log=state.recent;
+  drawRecent();
+  $('meta').textContent=(practice?'练习场 · 独立记分':canEdit?'正式赛 · 可记分':'正式赛 · 只读')+'　更新 '+(state.seq-state.generation)+' 次'+(log.length?' · '+time(log[0].at):'');
+}
+function drawRecent(){
   const log=state.recent.slice(0,6);
   const recent='<h2>最近记录</h2>'+(log.length?log.map(r=>{const m=index[r.id];
-    return '<button class="change" data-game="'+m.id+'"><time>'+time(r.at)+'</time><span>'+groups[m.g].name+'</span><b>'+m.a+' '+(r.status==='empty'?'已撤销':label(r))+' '+m.b+'</b><span class="sign">'+esc(r.author||'匿名')+'</span>'+arrow+'</button>';
+    return '<button class="change" data-game="'+m.id+'"><time>'+time(r.at)+'</time><span>'+groups[m.g].name+'</span><b>'+gameView(m.id).line(r)+'</b><span class="sign">'+esc(r.author||'匿名')+'</span>'+arrow+'</button>';
   }).join(''):'<p class="note">提交第一场比分后，这里会显示更新记录。</p>');
   $('recent').innerHTML=recent;$('mobileRecent').innerHTML=recent;
-  $('meta').textContent=(practice?'练习场 · 独立记分':canEdit?'正式赛 · 可记分':'正式赛 · 只读')+'　更新 '+(state.seq-state.generation)+' 次'+(log.length?' · '+time(log[0].at):'');
 }
 function drawGames(){
   const g=groups[group], board=totals(state.scores,group);
   $('mode').innerHTML=tab('mode','list',list+'列表',mode==='list')+tab('mode','grid',grid+'表格',mode==='grid');
   $('groups').innerHTML=groups.map((x,i)=>tab('group',i,x.name+'<small>'+totals(state.scores,i).done+'/15</small>',i===group)).join('');
   $('filters').innerHTML=['',...teams].map(t=>tab('team',t,t?t+'队':'全部',t===team)).join('');
-  const subset=games.filter(m=>m.g===group && (!team||m.id.includes(team)));
+  const order=[...teams].sort(), opponents=order.filter(t=>t!==team);
+  const subset=team?opponents.map(t=>index[key(group,team,t)]):games.filter(m=>m.g===group);
   const left=subset.filter(m=>!done(m.id)).length;
   const subhead=team?'<div class="chosen">'+teamBadge(team)+'<strong>'+esc(g.pairs[team])+'</strong><span>还剩 '+left+' 场</span></div>':'';
   if(mode==='grid'){
-    const order=[...g.order];
-    $('matches').innerHTML=subhead+'<p class="note">横行队伍得分在前，点格子'+(canEdit?'记分':'查看')+'。</p><div class="matrix">'+
-    '<span></span>'+order.map(t=>teamBadge(t)).join('')+
-    order.map(t=>teamBadge(t)+order.map(u=>{
+    const rows=team?[team]:order;
+    $('matches').innerHTML=subhead+'<p class="note">'+(team?team+' 队':'横行队伍')+'得分在前，点格子'+(canEdit?'记分':'查看')+'。</p><div class="matrix'+(team?' single':'')+'">'+
+    '<span></span>'+opponents.map(t=>teamBadge(t)).join('')+
+    rows.map(t=>teamBadge(t)+opponents.map(u=>{
       if(t===u)return '<span class="diagonal">—</span>';
-      const id=key(group,t,u), s=current(id), a=t===id[1]?s.a:s.b, b=t===id[1]?s.b:s.a;
-      return '<button class="'+(team&&!id.includes(team)?'dim ':'')+(done(id)?a>b?'win':'loss':'blank')+'" data-game="'+id+'" aria-label="'+t+'队 对 '+u+'队 '+(done(id)?a+'比'+b:'未录入')+'">'+
+      const id=key(group,t,u), s=current(id), [a,b]=gameView(id,t).sides.map(k=>s[k]);
+      return '<button class="'+(done(id)?a>b?'win':'loss':'blank')+'" data-game="'+id+'" data-first="'+t+'" aria-label="'+t+'队 对 '+u+'队 '+(done(id)?a+'比'+b:'未录入')+'">'+
         (done(id)?a+':'+b:canEdit?'＋':'·')+'</button>';
     }).join('')).join('')+'</div>';
   }else{
     const show=subset.filter(m=>filter==='all'||(filter==='done')===done(m.id));
     $('matches').innerHTML=subhead+'<div class="statusTabs">'+
       [['all','全部 '+subset.length],['todo','待录 '+left],['done','已完 '+(subset.length-left)]].map(([v,l])=>tab('filter',v,l,v===filter)).join('')+
-      '</div>'+(show.map(({id,a,b})=>{
-        const s=current(id), played=done(id);
+      '</div>'+(show.map(({id})=>{
+        const s=current(id), played=done(id), view=gameView(id);
         const side=t=>'<span class="side">'+teamBadge(t)+'<span>'+esc(g.pairs[t]).split(' / ').join('<br>')+'</span></span>';
-        return '<button class="match" data-game="'+id+'">'+side(a)+'<span class="versus '+(played?'played':'')+'">'+
-          (played?'<b>'+label(s)+'</b><small>已完赛</small>':canEdit?'<b>记分</b>':'<b>VS</b><small>待录</small>')+
-          '</span>'+side(b)+'</button>';
+        return '<button class="match" data-game="'+id+'">'+side(view.left)+'<span class="versus '+(played?'played':'')+'">'+
+          (played?'<b>'+view.label(s)+'</b><small>已完赛</small>':canEdit?'<b>记分</b>':'<b>VS</b><small>待录</small>')+
+          '</span>'+side(view.right)+'</button>';
       }).join('')||'<p class="empty">'+(filter==='done'?'还没有完赛记录':'当前选择的比赛已全部录完')+'</p>');
   }
   $('pairs').innerHTML='<h3>'+g.name+' · 搭档与成绩</h3><div class="pair muted"><span>队伍与搭档</span><span>得分</span><span>胜 / 负</span><span>净胜</span></div>'+
@@ -113,7 +126,7 @@ function update(next){
   draw();
   if(active && active.version!==current(active.id).version){
     if(canEdit && !active.busy) paintEditor();
-    if(!canEdit) openEditor(active.id,false);
+    if(!canEdit) openEditor(active.id,{push:false,first:active.view.left});
   }
 }
 function receive(row){
@@ -167,14 +180,15 @@ function saveDraft(){
   const a=active;
   if(a&&canEdit)store(a.id,{winner:a.winner,loser:a.loser,version:a.version,request:a.request});
 }
-function openEditor(id,push=true,ignoreDraft=false){
+function openEditor(id,{push=true,ignoreDraft=false,first=team}={}){
   const s=current(id), d=canEdit&&!ignoreDraft?read(id):null;
   const valid=d&&d.version===s.version && (d.winner===null||['a','b'].includes(d.winner)) &&
     (d.loser===null||Number.isInteger(d.loser)&&d.loser>=0&&d.loser<21);
-  active={id,version:s.version,winner:valid?d.winner:done(id)?s.a===21?'a':'b':null,
+  const view=gameView(id,first);
+  active={id,view,version:s.version,winner:valid?d.winner:done(id)?s.a===21?'a':'b':null,
     loser:valid?d.loser:done(id)?Math.min(s.a,s.b):null,request:valid?d.request:keygen(),
     busy:false,confirm:'',error:'',draft:Boolean(valid),history:null};
-  if(push) history.pushState({cupGame:id},'','#'+id);
+  if(push) history.pushState({cupGame:id,cupLeft:view.left},'','#'+id);
   paintEditor();
   if(!modal.open)modal.showModal();
   document.body.classList.add('locked');
@@ -185,33 +199,33 @@ function openEditor(id,push=true,ignoreDraft=false){
 }
 function paintHistory(){
   if(!$('log')||!active.history)return;
-  const m=index[active.id];
+  const view=active.view;
   $('log').innerHTML='<details><summary>本场记录 · '+active.history.length+' 次</summary>'+active.history.map((x,i)=>
-    '<div class="revision"><time>'+new Date(x.at+28800000).toISOString().slice(5,10)+' '+time(x.at)+'</time> <b>'+m.a+' '+(x.status==='empty'?'撤销':label(x))+' '+m.b+'</b><span>'+esc(x.author||'匿名')+'</span>'+
+    '<div class="revision"><time>'+new Date(x.at+28800000).toISOString().slice(5,10)+' '+time(x.at)+'</time> <b>'+view.line(x,'撤销')+'</b><span>'+esc(x.author||'匿名')+'</span>'+
     (canEdit&&i&&x.status==='done'?'<button data-restore="'+i+'">用此比分</button>':'')+'</div>').join('')+'</details>';
 }
 function paintEditor(){
-  const a=active,m=index[a.id],g=groups[m.g],s=current(a.id), existing=done(a.id);
+  const a=active,m=index[a.id],g=groups[m.g],s=current(a.id),existing=done(a.id),view=a.view;
   const conflict=a.version!==s.version, complete=a.winner!==null&&a.loser!==null;
   const pair=side=>{
     const t=m[side], selected=a.winner===side, value=selected?21:a.winner?a.loser:null;
     return tab('winner',side,teamBadge(t)+'<strong>'+t+' 队</strong><div class="players">'+esc(g.pairs[t])+'</div><div class="score">'+(value??'–')+'</div>',selected,canEdit?'':'disabled');
   };
-  const proposed=(a.winner==='a'?21:a.loser)+' : '+(a.winner==='b'?21:a.loser);
-  const change=existing && label(s)!==proposed;
+  const proposed=scoreValues(a);
+  const change=existing && (s.a!==proposed.a||s.b!==proposed.b);
   const confirm=a.confirm;
   const editor='<p class="prompt">1　选择胜方，自动记 21 分</p>';
   const keys=Array.from({length:21},(_,i)=>tab('loser',i,i,a.loser===i)).join('');
   modal.innerHTML='<div class="bar"><button data-back="1" aria-label="返回">‹ 返回</button><h2 id="dialogTitle">'+(practice?'练习 · ':'')+g.name+'</h2><span>'+(existing?'已完赛':'待录入')+'</span></div>'+
-    (canEdit?editor:'')+'<div class="duel">'+pair('a')+pair('b')+'</div>'+
+    (canEdit?editor:'')+'<div class="duel">'+view.sides.map(pair).join('')+'</div>'+
     (canEdit?'<p class="prompt">2　'+(a.winner?m[a.winner==='a'?'b':'a']+' 队':'另一队')+'得分'+(a.draft?'<span>已恢复本机草稿</span>':'')+'</p><div class="keys">'+keys+'</div>':'')+
     (canEdit?'<label class="signature">签名<input id="author" type="text" maxlength="24" autocomplete="off" enterkeyhint="done" placeholder="选填名字或备注，默认匿名" value="'+esc(author)+'"></label>':'')+
     (a.error?'<div class="warn" role="alert">'+esc(a.error)+'</div>':'')+
     (canEdit?conflict?
-      '<div class="warn" role="alert">本场已更新为 '+m.a+' '+label(s)+' '+m.b+'，你的输入未覆盖它。<button data-refreshgame="1">载入最新比分</button></div>':
-      confirm?'<div class="verify"><b>'+(confirm==='empty'?'撤销 '+m.a+' '+label(s)+' '+m.b+' ？':'从 '+label(s)+' 改为 '+proposed+' ？')+'</b><div><button data-cancel="1">取消</button><button data-submit="'+confirm+'">'+(confirm==='empty'?'确认撤销':'确认修改')+'</button></div></div>':
+      '<div class="warn" role="alert">本场已更新为 '+view.line(s)+'，你的输入未覆盖它。<button data-refreshgame="1">载入最新比分</button></div>':
+      confirm?'<div class="verify"><b>'+(confirm==='empty'?'撤销 '+view.line(s)+' ？':'从 '+view.label(s)+' 改为 '+view.label(proposed)+' ？')+'</b><div><button data-cancel="1">取消</button><button data-submit="'+confirm+'">'+(confirm==='empty'?'确认撤销':'确认修改')+'</button></div></div>':
       '<button id="submit" data-save="1" '+(!complete||(existing&&!change)?'disabled':'')+'>'+
-      (existing&&!change?'已记录 '+label(s):complete?(existing?'修改':'提交')+'　'+m.a+' '+proposed+' '+m.b:'请选择胜方和另一队得分')+'</button>'+
+      (existing&&!change?'已记录 '+view.label(s):complete?(existing?'修改':'提交')+'　'+view.line(proposed):'请选择胜方和另一队得分')+'</button>'+
       '<div class="subactions">'+(existing?'<button data-remove="1">撤销本场比分</button>':'')+
       '<button data-reset="1">'+(existing?'还原输入':'重选')+'</button></div>':'')+
     (s.at?'<div class="last">最近'+(existing?'记分':'撤销')+'　'+esc(s.author||'匿名')+' · '+time(s.at)+'</div>':'')+'<div id="log"></div>';
@@ -239,7 +253,7 @@ modal.addEventListener('click',e=>{
 });
 window.addEventListener('popstate',()=>{
   if($('rosterBox').open||history.state?.roster)return;
-  if(history.state?.cupGame && Object.hasOwn(index,history.state.cupGame))openEditor(history.state.cupGame,false);
+  if(history.state?.cupGame && Object.hasOwn(index,history.state.cupGame))openEditor(history.state.cupGame,{push:false,first:history.state.cupLeft});
   else hide();
 });
 async function commit(status){
@@ -247,8 +261,7 @@ async function commit(status){
   if(!a||a.busy||!canEdit||current(a.id).version!==a.version)return;
   if(status==='done' && (a.winner===null||a.loser===null))return;
   const payload={id:a.id,status,version:a.version,generation:state.generation,request:a.request,author,
-    a:status==='empty'?null:a.winner==='a'?21:a.loser,
-    b:status==='empty'?null:a.winner==='b'?21:a.loser};
+    ...(status==='empty'?{a:null,b:null}:scoreValues(a))};
   a.busy=true;a.error='';paintEditor();
   try{
     const reply=await api('score',{method:'POST',headers:{'Content-Type':'application/json','X-Cup':'1'},body:JSON.stringify(payload)},13000);
@@ -257,7 +270,7 @@ async function commit(status){
     if(reply.error){a.error=reply.error;a.confirm='';a.request=keygen();return;}
     store(a.id,null);
     const m=index[a.id];
-    notify(current(a.id).version!==reply.version?'已保存，之后有人更新了这场':groups[m.g].name+' · '+m.a+' '+(status==='done'?label(payload):'已撤销')+' '+m.b+'　已同步');
+    notify(current(a.id).version!==reply.version?'已保存，之后有人更新了这场':groups[m.g].name+' · '+a.view.line(payload)+'　已同步');
     a.busy=false;
     if(a===active)back();
   }catch{
@@ -287,7 +300,7 @@ document.addEventListener('click',e=>{
       a.winner=old.a===21?'a':'b';a.loser=Math.min(old.a,old.b);
       a.confirm='';a.error='';a.request=keygen();a.draft=false;saveDraft();modal.scrollTop=0;
     }else if(d.refreshgame||d.reset){
-      store(a.id,null);return openEditor(a.id,false,true);
+      store(a.id,null);return openEditor(a.id,{push:false,ignoreDraft:true,first:a.view.left});
     }else if(d.cancel){a.confirm='';a.request=keygen();a.error='';}
     else if(d.remove){a.confirm='empty';a.request=keygen();}
     else if(d.save&&!done(a.id))return commit('done');
@@ -296,7 +309,7 @@ document.addEventListener('click',e=>{
     else return;
     paintEditor();return;
   }
-  if(d.game)return openEditor(d.game);
+  if(d.game)return openEditor(d.game,{first:d.first});
   if(d.home){window.scrollTo(0,0);return;}
   if(d.teamjump){team=d.teamjump;mode='list';filter='all';}
   else if(d.jump!==undefined||d.group!==undefined){group=Number(d.jump??d.group);filter='all';}
@@ -304,6 +317,7 @@ document.addEventListener('click',e=>{
   else if(d.team!==undefined){team=d.team;filter='all';}
   else if(d.filter)filter=d.filter;
   else return;
+  if(d.teamjump||d.team!==undefined)drawRecent();
   drawGames();
   if(d.jump!==undefined||d.teamjump)jump();
   nav();
@@ -354,4 +368,4 @@ if(boot.view)$('copy').onclick=async()=>{
 let queued=false;
 window.addEventListener('scroll',()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;nav();});}},{passive:true});
 draw();connect();
-if(history.state?.cupGame&&Object.hasOwn(index,history.state.cupGame))openEditor(history.state.cupGame,false);
+if(history.state?.cupGame&&Object.hasOwn(index,history.state.cupGame))openEditor(history.state.cupGame,{push:false,first:history.state.cupLeft});

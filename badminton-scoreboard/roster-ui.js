@@ -5,20 +5,21 @@ let draftRoster=null, rosterSent='', rosterBusy=false;
 function applyRoster(next){
   if(!next||next.rosterVersion<=cup.rosterVersion)return;
   const game=active&&index[active.id];
-  const previous=game&&[game.a,game.b].map(t=>groups[game.g].pairs[t]);
+  const previous=game&&groups[game.g].pairs;
   groups.splice(0,groups.length,...next.groups);
   cup.rosterVersion=next.rosterVersion;cup.rosterAt=next.rosterAt;
   drawGames();
   if(game){
     // Keep even unsaved scores and the currently focused signature field intact.
-    [game.a,game.b].forEach((t,i)=>{
-      const el=modal.querySelectorAll('.players')[i], name=groups[game.g].pairs[t];
-      if(el&&name!==previous[i]){
+    for(const side of ['a','b']){
+      const t=game[side], name=groups[game.g].pairs[t];
+      const el=modal.querySelector('[data-winner="'+side+'"] .players');
+      if(el&&name!==previous[t]){
         el.textContent=name;
         el.classList.add('changedPlayer');
         el.setAttribute('title','名单已更新');
       }
-    });
+    }
   }
   if(rosterDialog.open){
     if(!draftRoster)listRoster();
