@@ -30,8 +30,23 @@
     </svg>
     <div class="eyebrow"><span class="date" id="eventDate"></span><span id="day"></span><i></i> 羽毛球 · 六队循环</div>
     <h1 id="cupTitle"></h1>
-    <div class="summary"><div id="progress"></div><button id="sync" aria-label="刷新并检查同步">连接中</button></div>
+    <div id="progress"></div>
     <div class="track"><div id="fill"></div></div>
+    <div class="summary">
+      <span id="sync">连接中</span>
+      <span class="presence" title="同一浏览器只计一次，包含自己">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5"/>
+        </svg>
+        <span><b id="online">–</b> 人在线</span>
+      </span>
+      <button id="refresh" type="button" aria-label="手动同步最新比分和名单">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 4M20 15a8.5 8.5 0 0 1-14 3l-3-4"/>
+        </svg>
+        <span>手动同步</span>
+      </button>
+    </div>
   </header>
   <div class="layout">
     <div id="left">

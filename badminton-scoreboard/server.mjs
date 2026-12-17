@@ -74,7 +74,24 @@ function createBoard(name) {
   const recent=db.prepare('SELECT seq,id,a,b,status,at,version,author FROM log WHERE seq>? ORDER BY seq DESC LIMIT 20');
   const history=db.prepare('SELECT seq,id,a,b,status,at,version,author FROM log WHERE id=? AND seq>? ORDER BY seq DESC LIMIT 100');
   const all=db.prepare('SELECT seq,id,a,b,status,at,version,author FROM log WHERE seq>? ORDER BY seq');
-  const clients=new Set();
+  // One anonymous browser can have several open tabs. Count it once per board.
+  const clients=new Map(), cooldown=new Set();
+  const online=()=>new Set(clients.values()).size;
+  let presenceTimer;
+  function presenceChanged(){
+    if(presenceTimer)return;
+    presenceTimer=setTimeout(()=>{
+      presenceTimer=null;
+      const frame='event: online\ndata: '+online()+'\n\n';
+      for(const c of clients.keys())c.write(frame);
+    },250);
+  }
+  function allowManual(id){
+    if(cooldown.has(id)||cooldown.size>=400)return false;
+    cooldown.add(id);
+    setTimeout(()=>cooldown.delete(id),1000).unref();
+    return true;
+  }
   let scores={};
   for (const m of model.games) {
     const row=latest.get(m.id,generation);
@@ -111,7 +128,7 @@ function createBoard(name) {
       if(/^(scores-\d+|before-reset-\d+|latest)\.json(\.tmp)?$/.test(file))unlinkSync(join(dir,file));
     }
     scores={};refresh();backup();
-    for(const c of clients)c.write('event: reset\ndata: '+JSON.stringify(snap)+'\n\n');
+    for(const c of clients.keys())c.write('event: reset\ndata: '+JSON.stringify(snap)+'\n\n');
   }
   function apply(body) {
     if (!body || typeof body!=='object') return [400,'参数有误'];
@@ -150,26 +167,29 @@ function createBoard(name) {
     } catch(e) {if(db.isTransaction) db.exec('ROLLBACK');throw e;}
     refresh(); backup();
     const frame='data: '+JSON.stringify(snap.recent[0])+'\n\n';
-    for(const c of clients) {
+    for(const c of clients.keys()) {
       if(c.writableLength>128*1024) c.destroy(); else c.write(frame);
     }
     return [200,null,scores[id].version];
   }
-  function stream(res,rv){
+  function stream(res,rv,id){
     if(clients.size>=200) return false;
     res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','X-Accel-Buffering':'no','Cache-Control':'no-store, no-transform'});
     res.write('retry: 2500\nevent: ready\ndata: '+seq+'\n\n');
     if(rv!==String(event.rosterVersion))res.write(rosterFrame());
-    clients.add(res); res.on('close',()=>clients.delete(res)); return true;
+    clients.set(res,id||res);
+    presenceChanged();
+    res.on('close',()=>{clients.delete(res);presenceChanged();});
+    return true;
   }
-  const tick=setInterval(()=>{for(const c of clients)c.write('event: pulse\ndata: '+seq+'\n\n');},12000);
+  const tick=setInterval(()=>{for(const c of clients.keys())c.write('event: pulse\ndata: '+seq+'\n\n');},12000);
   tick.unref();
   function rosterChanged(){
     const frame=rosterFrame();
-    for(const c of clients)c.write(frame);
+    for(const c of clients.keys())c.write(frame);
   }
-  return {apply,reset,stream,rosterChanged,state:()=>snap,history:id=>history.all(id,generation),export:()=>({event,seq,generation,scores,log:all.all(generation)}),
-    health:()=>({seq,backup:lastBackup,connections:clients.size})};
+  return {apply,reset,stream,allowManual,rosterChanged,state:()=>snap,history:id=>history.all(id,generation),export:()=>({event,seq,generation,scores,log:all.all(generation)}),
+    health:()=>({seq,backup:lastBackup,connections:clients.size,online:online()})};
 }
 const boards={match:createBoard('match'),practice:createBoard('practice')};
 function rosterFrame(){return 'event: roster\ndata: '+JSON.stringify(event)+'\n\n';}
@@ -237,7 +257,13 @@ const server=http.createServer(async(req,res)=>{
         const boot={event,role,state:board.state(),view:role==='edit'?links.view:null};
         return send(200,template.replaceAll('__NONCE__',nonce).replace('/*BOOT*/',()=>JSON.stringify(boot).replaceAll('<','\\u003c')),'text/html; charset=utf-8');
       }
+      const cid=url.searchParams.get('cid');
+      const viewer=cid&&/^[0-9a-f]{32}$/.test(cid)?cid:null;
       if(path==='state') {
+        if(url.searchParams.has('manual')&&(!viewer||!board.allowManual(viewer))){
+          res.setHeader('Retry-After','1');
+          return send(429,{error:'刚刚同步过，请稍后再试'});
+        }
         const s=board.state();
         const reply=url.searchParams.get('since')===String(s.seq)?{seq:s.seq}:s;
         return send(200,url.searchParams.has('rv')&&url.searchParams.get('rv')!==String(event.rosterVersion)?{...reply,event}:reply);
@@ -247,7 +273,7 @@ const server=http.createServer(async(req,res)=>{
       if(path==='reset-info'&&role!=='view')return send(200,{checkpoint:checkpoint()});
       if(path==='history') return send(200,board.history(url.searchParams.get('id')||''));
       if(path==='events') {
-        if(!board.stream(res,url.searchParams.get('rv'))) send(503,{error:'请稍后重试'});
+        if(!board.stream(res,url.searchParams.get('rv'),viewer)) send(503,{error:'请稍后重试'});
         return;
       }
       if(path==='scores.csv'||path==='scores.json'){

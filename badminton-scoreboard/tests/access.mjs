@@ -37,6 +37,23 @@ try{
   assert(!verifier.includes(password));
   const {view,edit,practice}=await start();
   assert.equal(new Set([edit,view,practice]).size,3);
+  const cid=randomUUID().replaceAll('-','');
+  const controller=new AbortController();
+  try{
+    for(const link of [view,edit,practice]){
+      const stream=await fetch(link+'events?cid='+cid,{signal:controller.signal});
+      assert.equal(stream.status,200);
+    }
+    const info=await get(edit+'health');
+    assert.equal(info.connections,2);
+    assert.equal(info.online,1);
+    assert.equal((await get(practice+'health')).online,1);
+    const check='state?manual=1&cid='+cid;
+    assert.equal((await fetch(view+check)).status,200);
+    assert.equal((await fetch(edit+check)).status,429);
+    assert.equal((await fetch(edit+'state')).status,200);
+    assert.equal((await fetch(practice+check)).status,200);
+  }finally{controller.abort();}
   const html=await (await fetch(view)).text();
   assert(html.includes('演示甲 / A5'));
   for(const secret of [password,edit,practice,JSON.parse(verifier).hash])assert(!html.includes(secret));

@@ -107,6 +107,15 @@ function keygen(){
   const bytes=crypto.getRandomValues(new Uint8Array(16));
   return [...bytes].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
+// Share one anonymous id between the scoreboard and score entry tabs.
+const viewerId=(()=>{
+  const key='cup:viewer:'+cup.date;
+  try{
+    const id=localStorage.getItem(key);
+    if(/^[a-f0-9]{32}$/.test(id))return id;
+    const fresh=keygen();localStorage.setItem(key,fresh);return fresh;
+  }catch{return keygen();}
+})();
 function setSync(kind,msg){$('sync').className=kind;$('sync').textContent=msg;}
 function mark(){
   lastSignal=Date.now();
@@ -144,36 +153,55 @@ async function api(path,options={},ms=9000){
     return json;
   }finally{clearTimeout(timer);}
 }
-async function poll(tell=false){
-  if(fetching)return;
-  fetching=true; lastPoll=Date.now();
-  try{const s=await api('state?since='+state.seq+'&rv='+cup.rosterVersion);update(s);if(tell)notify('已核对最新比分和名单');}
-  catch{if(Date.now()-lastSignal>12000||tell){fresh=false;setSync('bad','连接异常 · 重试');}}
-  finally{fetching=false;}
+async function poll(manual=false){
+  if(!manual&&fetching)return;
+  if(!manual)fetching=true;
+  lastPoll=Date.now();
+  try{
+    const s=await api('state?since='+state.seq+'&rv='+cup.rosterVersion+(manual?'&manual=1&cid='+viewerId:''));
+    if(s.error){if(manual)notify(s.error);return;}
+    update(s);
+    if(manual)notify('已核对最新比分和名单');
+  }catch{
+    if(manual)notify('同步失败，请检查网络后重试');
+    if(Date.now()-lastSignal>12000){fresh=false;setSync('bad','连接异常 · 重试');}
+  }finally{if(!manual)fetching=false;}
 }
 function connect(){
+  if(document.hidden)return;
   if(!window.EventSource){poll();return;}
   stream?.close();
-  stream=new EventSource('events?since='+state.seq+'&rv='+cup.rosterVersion);
+  stream=new EventSource('events?since='+state.seq+'&rv='+cup.rosterVersion+'&cid='+viewerId);
+  stream.addEventListener('online',e=>{$('online').textContent=e.data;});
   const pulse=e=>{mark();if(Number(e.data)>state.seq)poll();};
   stream.addEventListener('ready',pulse);
   stream.addEventListener('pulse',pulse);
   stream.addEventListener('reset',e=>update(JSON.parse(e.data)));
   stream.addEventListener('roster',e=>{mark();applyRoster(JSON.parse(e.data));});
   stream.onmessage=e=>receive(JSON.parse(e.data));
-  stream.onerror=()=>{fresh=false;setSync('bad','重连中');};
+  stream.onerror=()=>{fresh=false;$('online').textContent='–';setSync('bad','重连中');};
 }
 setInterval(()=>{
   if(document.hidden)return;
   if(Date.now()-lastSignal>30000){fresh=false;setSync('bad','重连中');connect();lastSignal=Date.now();}
   if((!fresh||stream?.readyState!==1)&&Date.now()-lastPoll>3500)poll();
 },2000);
-window.addEventListener('offline',()=>{fresh=false;setSync('bad','离线 · 重试');});
+function disconnect(){stream?.close();fresh=false;$('online').textContent='–';}
+window.addEventListener('offline',()=>{disconnect();setSync('bad','离线 · 重试');});
 window.addEventListener('online',()=>{connect();poll();});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){connect();poll();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)disconnect();else{connect();poll();}});
 window.addEventListener('pageshow',e=>{if(e.persisted){connect();poll();}});
-window.addEventListener('pagehide',()=>stream?.close());
-$('sync').onclick=()=>{connect();poll(true);};
+window.addEventListener('pagehide',disconnect);
+$('refresh').onclick=async()=>{
+  const button=$('refresh');
+  if(button.disabled)return;
+  button.disabled=true;button.setAttribute('aria-busy','true');
+  button.querySelector('span').textContent='同步中';
+  if(stream?.readyState===2)connect();
+  await Promise.all([poll(true),new Promise(resolve=>setTimeout(resolve,1000))]);
+  button.disabled=false;button.removeAttribute('aria-busy');
+  button.querySelector('span').textContent='手动同步';
+};
 
 const modal=$('modal');
 function saveDraft(){
