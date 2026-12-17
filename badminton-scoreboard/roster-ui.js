@@ -34,6 +34,7 @@ function rosterTop(title,backLabel){
 }
 function listRoster(){
   draftRoster=null;
+  rosterDialog.classList.remove('editing');
   const head='<div class="rosterGrid rosterLabels"><span>队伍</span>'+groups.map(g=>'<span>'+g.name+'</span>').join('')+'</div>';
   const table=[...teams].map(t=>{
     const people=roster.members(cup,t);
@@ -42,7 +43,7 @@ function listRoster(){
   }).join('');
   rosterDialog.innerHTML=rosterTop('参赛名单','返回')+
     (rosterSent?'<p class="rosterGood" role="status">'+esc(rosterSent)+'</p>':'')+
-    '<p class="rosterIntro">'+(manages?'<b>1　点选要替换的队员</b>':'六队共 36 人 · 名单实时同步')+'</p>'+
+    '<p class="rosterIntro">'+(manages?'<b>点队员姓名，改名或换位</b>':'六队共 36 人 · 名单实时同步')+'</p>'+
     head+table+'<p class="note">'+(manages?'换人和队内换位需要密码。修改后，三个入口的名单会一起更新，已有比分保留。':'每队两组混双、一组男双。调整名单请从正式记分入口进入。')+'</p>';
   rosterSent='';
   rosterDialog.scrollTop=0;
@@ -62,39 +63,75 @@ function returnRoster(){
   if(history.state?.roster)history.back();
   else hideRoster();
 }
+// Some phone browsers overlay the keyboard without resizing the layout viewport.
+function fitRosterKeyboard(){
+  if(!draftRoster||!rosterDialog.open)return;
+  const v=window.visualViewport;
+  const inset=v&&v.scale===1?Math.max(0,innerHeight-v.height-v.offsetTop):0;
+  rosterDialog.style.setProperty('--keyboard-inset',inset+'px');
+  rosterDialog.style.setProperty('--visible-height',(v&&v.scale===1?v.height:innerHeight)+'px');
+  const field=document.activeElement;
+  if(field?.tagName!=='INPUT'||!rosterDialog.contains(field))return;
+  const below=field.getBoundingClientRect().bottom-rosterDialog.getBoundingClientRect().bottom;
+  if(below>-10)rosterDialog.scrollTop+=below+10;
+}
+window.visualViewport?.addEventListener('resize',fitRosterKeyboard);
+window.visualViewport?.addEventListener('scroll',fitRosterKeyboard);
+rosterDialog.addEventListener('focusin',fitRosterKeyboard);
 function editRoster(code,push=true){
   if(!manages||!/^[A-F][0-5]$/.test(code))return;
   const t=code[0],i=Number(code[1]);
-  draftRoster={team:t,from:i,kind:'replace',version:cup.rosterVersion,people:roster.members(cup,t)};
+  draftRoster={team:t,from:i,version:cup.rosterVersion,people:roster.members(cup,t),names:[]};
   if(push)history.pushState({roster:'edit',code,version:cup.rosterVersion},'','#roster-'+code);
-  rosterDialog.innerHTML=rosterTop('调整名单','名单')+
-    '<div id="rosterForm"><div class="who">'+teamBadge(t)+'<strong>'+esc(draftRoster.people[i])+'</strong><span>'+groups[Math.floor(i/2)].name+' · '+roster.sexes[i]+'位</span></div>'+
+  rosterDialog.classList.add('editing');
+  rosterDialog.innerHTML=rosterTop(t+' 队 · 调整名单','名单')+
+    '<div id="rosterForm">'+
     '<div class="rosterKinds">'+tab('kind','replace','换人 / 改名',true)+tab('kind','swap','队内换位',false)+'</div>'+
-    '<p class="rosterIntro"><b id="slotPrompt"></b></p><div id="slotList"></div>'+
-    '<div id="newFields"><label>新队员昵称<input type="text" id="newName" maxlength="48" placeholder="填写新昵称" autocomplete="off"></label>'+
+    '<p class="rosterIntro" id="slotPrompt" hidden></p><div id="slotList"></div>'+
+    '<div id="newFields"><label><span id="nameLabel"></span><input type="text" id="newName" maxlength="48" placeholder="输入新昵称" autocomplete="off" enterkeyhint="next"></label>'+
     '<label>性别<select id="newSex"><option>男</option><option>女</option></select></label></div>'+
-    '<p id="rosterHelp" class="note"></p><div id="preview" aria-live="polite"></div>'+
-    '<div id="publishFields" hidden><input type="password" id="rosterPassword" maxlength="128" autocomplete="off" placeholder="输入名单管理密码" aria-label="名单管理密码">'+
+    '<div id="preview" aria-live="polite"></div>'+
+    '<div id="publishFields" hidden><input type="password" id="rosterPassword" maxlength="128" autocomplete="off" enterkeyhint="done" placeholder="输入名单管理密码" aria-label="名单管理密码">'+
     '<div class="rosterError" id="rosterFailure" role="alert"></div><button id="publishRoster" class="rosterAction" disabled>确认更新并同步</button></div></div>';
-  $('newSex').value=roster.sexes[i];
-  setKind('replace');
   rosterDialog.scrollTop=0;
+  setKind('replace',push);
+  fitRosterKeyboard();
 }
-function setKind(kind){
+function selectMember(i,focus=true){
+  const d=draftRoster;
+  if(i!==d.from){
+    d.from=i;
+    history.replaceState({...history.state,code:d.team+i},'','#roster-'+d.team+i);
+  }
+  d.target=i;
+  for(const b of rosterDialog.querySelectorAll('[data-slot]'))b.setAttribute('aria-pressed',Number(b.dataset.slot)===i);
+  $('nameLabel').textContent='替换「'+d.people[i]+'」';
+  $('newName').value=d.names[i]||'';
+  $('newSex').value=roster.sexes[i];
+  previewRoster();
+  // Keep focus in the original tap handler so a mobile browser can open its keyboard.
+  if(focus)$('newName').focus();
+}
+function setKind(kind,focus=true){
   const d=draftRoster, swap=kind==='swap';
+  if(d.kind===kind){
+    if(!swap)$('newName').focus();
+    return;
+  }
   d.kind=kind;d.target=null;
   for(const b of rosterDialog.querySelectorAll('[data-kind]'))b.setAttribute('aria-pressed',b.dataset.kind===kind);
   $('newFields').hidden=swap;
-  $('slotPrompt').textContent=swap?'2　选择要和谁交换出场位置':'2　选择比赛里要替换的队员';
+  $('slotPrompt').hidden=!swap;
+  $('slotPrompt').textContent=swap?'选择与「'+d.people[d.from]+'」换位的队员':'';
   $('slotList').innerHTML=groups.map((g,k)=>{
     const slots=[k*2,k*2+1].map(i=>{
-      const allowed=swap?roster.sexes[d.from]===roster.sexes[i]&&Math.floor(d.from/2)!==k:i===d.from;
+      const allowed=!swap||(roster.sexes[d.from]===roster.sexes[i]&&Math.floor(d.from/2)!==k);
       return tab('slot',i,esc(d.people[i]),false,allowed?'':'disabled');
     }).join('');
     return '<div><span>'+g.name+'</span>'+slots+'</div>';
   }).join('');
-  $('rosterHelp').textContent=swap?'可选同队、其他项目的同性别位置。两人同时换位。':'请点选高亮的原位置。混双为一男一女，男双为两男。';
-  previewRoster();
+  if(swap)previewRoster();
+  else selectMember(d.from,focus);
 }
 function rosterChange(){
   const d=draftRoster;
@@ -110,8 +147,14 @@ function previewRoster(){
   $('publishFields').hidden=true;
   $('rosterPassword').value='';$('publishRoster').disabled=true;
   $('rosterFailure').textContent='';$('preview').innerHTML='';
-  if(d.target===null)return;
-  if(d.kind==='replace'&&!$('newName').value.length)return;
+  if(d.target===null){
+    $('preview').innerHTML='<p class="note">可与同队其他项目的同性别队员换位。</p>';
+    return;
+  }
+  if(d.kind==='replace'&&!$('newName').value.length){
+    $('preview').innerHTML='<p class="note">点上方其他姓名可切换。每次只提交当前选中的队员。</p>';
+    return;
+  }
   try{
     const next=roster.propose(cup,rosterChange());
     const changes=groups.map((g,i)=>{
@@ -162,14 +205,25 @@ document.addEventListener('click',e=>{
   else if(d.member)editRoster(d.member);
   else if(d.kind)setKind(d.kind);
   else if(d.slot!==undefined){
+    if(draftRoster.kind==='replace'){
+      if(draftRoster.from===Number(d.slot))$('newName').focus();
+      else selectMember(Number(d.slot));
+      return;
+    }
     draftRoster.target=Number(d.slot);
     for(const b of rosterDialog.querySelectorAll('[data-slot]'))b.setAttribute('aria-pressed',b===button);
     previewRoster();
   }else if(button.id==='publishRoster')publishRoster();
 });
 rosterDialog.addEventListener('input',e=>{
+  if(e.target.id==='newName')draftRoster.names[draftRoster.from]=e.target.value;
   if(e.target.id==='newName'||e.target.id==='newSex')previewRoster();
   if(e.target.id==='rosterPassword')$('publishRoster').disabled=!e.target.value;
+});
+rosterDialog.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+  if(e.target.id==='newName'&&!$('publishFields').hidden)$('rosterPassword').focus();
+  else if(e.target.id==='rosterPassword')e.target.blur();
 });
 rosterDialog.addEventListener('cancel',e=>{e.preventDefault();returnRoster();});
 window.addEventListener('popstate',()=>{
