@@ -1,0 +1,13 @@
+{
+  "name": "badminton-scoreboard",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=24.0.0" },
+  "scripts": {
+    "start": "node server.mjs",
+    "admin": "node init-admin.mjs",
+    "offline": "node build-offline.mjs",
+    "test": "node tests/access.mjs && node tests/load.mjs"
+  }
+}

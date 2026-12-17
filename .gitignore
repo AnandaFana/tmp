@@ -1,0 +1,29 @@
+# Local credentials and runtime data for every project
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.sqlite*
+*.db
+*.db-*
+*.bak
+**/data/
+**/private/
+**/backups/
+**/reports/
+**/links.json
+**/reset.json
+**/scores*.json
+**/scores*.csv
+**/event.local.json
+node_modules/
+__pycache__/
+.DS_Store
+Thumbs.db
+
+# The stand-alone page embeds the selected roster
+/badminton-scoreboard/offline.html

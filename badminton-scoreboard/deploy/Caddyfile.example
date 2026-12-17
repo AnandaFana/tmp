@@ -1,0 +1,13 @@
+# Replace the reserved example address with the same host used by SITE.
+scores.example.org {
+    header {
+        -Server
+        Referrer-Policy no-referrer
+        X-Robots-Tag "noindex, nofollow, noarchive"
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+    }
+    reverse_proxy 127.0.0.1:18717 {
+        flush_interval -1
+    }
+}

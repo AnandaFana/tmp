@@ -1,0 +1,98 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>离线备用 · 羽毛球团体赛</title>
+<style>
+/*STYLE*/
+main{max-width:780px}section{margin:14px 0}h1{font-size:25px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;padding:12px 0}
+.tools button,.tools label{display:inline-flex;align-items:center;background:#064e60;color:white;padding:8px 14px;border-radius:10px;cursor:pointer}
+#notice{background:#ffedc2}#msg{font-weight:bold;color:#8e380c;font-size:14px}
+.row{display:grid;grid-template-columns:1fr 94px 1fr;align-items:center;border-bottom:1px solid #d2e3ee;padding:7px 0;gap:6px}
+.row span{font-size:14px;overflow-wrap:anywhere}.row span:last-child{text-align:right}
+select{font:inherit;text-align:center;height:44px;color:#07394b;border:1px solid #9ccccc;background:white;border-radius:10px}
+select.filled{background:#cbf5ed;font-weight:bold}
+@media print{.tools,#notice,#msg,header{display:none}section{break-before:page;margin:0;padding:0;border:none}
+#rank{break-before:auto}.row{break-inside:avoid}select{height:31px;border:none}}
+</style>
+<div id="notice">离线备用 · 仅保存在本机，和线上比赛互不影响</div>
+<main><header><h1 id="matchTitle"></h1><span id="matchDate"></span>　·　单人汇总</header>
+<div class="tools"><label>导入备份 JSON<input type="file" accept=".json" id="file" hidden></label><button id="save">备份到文件</button><button onclick="print()">打印</button></div>
+<p>请指定一人用同一台电脑、同一浏览器记分。选择对应的最终比分，左边队伍的分数在前。恢复联网后，按此表手动补录。</p>
+<div id="msg"></div><section id="rank"></section><div id="games"></div></main>
+<script>
+/*MODEL*/
+const eventData=/*EVENT*/;
+const {games,index,totals}=tournament(eventData);
+const storage='cup.offline.'+eventData.date+':'+eventData.title, el=id=>document.getElementById(id);
+document.title='离线备用 · '+eventData.title;
+el('matchTitle').textContent=eventData.title;
+el('matchDate').textContent=eventData.date;
+let scores={};
+function adoptRoster(source){
+ if(!Number.isSafeInteger(source?.rosterVersion)||source.rosterVersion<=eventData.rosterVersion)return;
+ const groups=eventData.groups.map((g,i)=>({...g,pairs:Object.fromEntries([...eventData.teams].map(t=>[t,source.groups[i].pairs[t]]))}));
+ rosterRules().validate({...eventData,groups});
+ eventData.groups=groups;eventData.rosterVersion=source.rosterVersion;
+}
+function check(v){
+ if(!v||typeof v!=='object'||Array.isArray(v))throw Error();
+ const fresh={};
+ for(const [id,x] of Object.entries(v)){
+   if(!Object.hasOwn(index,id)||!x)throw Error();
+   if(x.status==='empty')continue;
+   if(x.status!=='done'||![x.a,x.b].every(n=>Number.isInteger(n)&&n>=0&&n<=21)||Math.max(x.a,x.b)!==21||x.a===x.b)throw Error();
+   fresh[id]={status:'done',a:x.a,b:x.b};
+ }
+ return fresh;
+}
+function draw(){
+ const {rows,done}=totals(scores);
+ el('rank').innerHTML='<h2>离线总榜　'+done+' / 45 场</h2><div class="rank cols"><span>名次</span><span>队伍</span><span>总分</span><span>混 A</span><span>混 B</span><span>男双</span><span>剩余</span></div>'+
+ rows.map(r=>'<div class="rank"><span>'+(done?r.rank:'–')+'</span><b>'+r.team+'</b><strong>'+r.points+'</strong>'+r.split.map(n=>'<span>'+n+'</span>').join('')+'<span>'+r.left+'</span></div>').join('');
+}
+function persist(){
+ draw();
+ try{localStorage.setItem(storage,JSON.stringify(scores));localStorage.setItem(storage+'.roster',JSON.stringify(eventData));el('msg').textContent='已保存到本机 · '+new Date().toLocaleTimeString();}
+ catch{el('msg').textContent='浏览器无法保存。关闭前请先备份到文件。';}
+}
+function render(){
+ el('games').innerHTML=eventData.groups.map((g,i)=>'<section><h2>'+g.name+'</h2>'+games.filter(m=>m.g===i).map(m=>{
+ const side=t=>'<span><b>'+t+' 队</b><br>'+g.pairs[t].replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</span>';
+ let opts='<option value="">未录入</option>';
+ for(const winner of [m.a,m.b]){
+   opts+='<optgroup label="'+winner+' 队胜">';
+   for(let n=20;n>=0;n--){const a=winner===m.a?21:n,b=winner===m.b?21:n;
+     opts+='<option value="'+a+','+b+'" '+(scores[m.id]?.a===a&&scores[m.id]?.b===b?'selected':'')+'>'+a+' : '+b+'</option>';}
+   opts+='</optgroup>';
+ }
+ return '<div class="row">'+side(m.a)+'<select aria-label="'+g.name+' '+m.a+' 对 '+m.b+'" data-id="'+m.id+'" class="'+(scores[m.id]?'filled':'')+'">'+opts+'</select>'+side(m.b)+'</div>';
+ }).join('')+'</section>').join('');
+ draw();
+}
+el('games').onchange=e=>{
+ const sel=e.target,id=sel.dataset.id;
+ if(!id)return;
+ if(!sel.value)delete scores[id];
+ else {const [a,b]=sel.value.split(',').map(Number);scores[id]={a,b,status:'done'};}
+ sel.classList.toggle('filled',!!sel.value);persist();
+};
+el('save').onclick=()=>{
+ const blob=new Blob([JSON.stringify({event:eventData,scores})],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='离线比分-'+Date.now()+'.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+el('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+ const data=JSON.parse(await file.text());
+ if(data.event?.date!==eventData.date||data.event?.title!==eventData.title)throw Error();
+ const next=check(data.scores);
+ if(confirm('导入 '+Object.keys(next).length+' 场比分，将替换本机的 '+Object.keys(scores).length+' 场，并采用较新名单。继续吗？')){
+ adoptRoster(data.event);scores=next;render();persist();
+ }
+ }catch{alert('文件不匹配，请使用本场比赛的 JSON 备份。');}
+ e.target.value='';
+};
+try{scores=check(JSON.parse(localStorage.getItem(storage)||'{}'));adoptRoster(JSON.parse(localStorage.getItem(storage+'.roster')||'null'));}catch{el('msg').textContent='无法读取本机旧记录，请核对备份。';}
+render();
+</script></html>

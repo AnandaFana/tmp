@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#81d8d0">
+<meta name="robots" content="noindex,nofollow">
+<title>羽毛球团体赛 · 记分</title>
+<link rel="icon" href="data:,">
+<style>/*CSS*/</style>
+</head>
+<body>
+<div id="notice" hidden></div>
+<main>
+  <header>
+    <svg class="art" viewBox="0 0 234 150" aria-hidden="true">
+      <g stroke="#e4ffff" stroke-width="1" fill="none" opacity=".65" transform="rotate(-28 120 68)">
+        <path d="M46 -50H242V220H46ZM55 -50V220M233 -50V220M46 8H242M46 73H242M46 83H242M46 145H242M144 -50V8M144 145V220"/>
+      </g>
+      <g transform="translate(146 71) rotate(37) translate(-45 -50)" stroke-linejoin="round">
+        <path d="M5 12Q10 1 22 6Q28 -3 39 4Q46 -4 55 4Q66 0 72 8Q84 5 88 15L62 75H30Z" fill="#ffffff"/>
+        <g stroke="#2499aa" stroke-width="2.5" fill="none">
+          <path d="M22 6L36 73M39 4L42 73M55 4L49 73M72 8L56 73"/>
+          <path d="M17 39Q45 32 78 40M23 55Q42 49 72 55" stroke-width="3"/>
+        </g>
+        <path d="M29 81H63V87A17 17 0 0 1 29 87Z" fill="#064e60"/>
+        <path d="M30 74H62V79H30Z" fill="#064e60"/>
+      </g>
+      <path d="M99 86L42 112M106 98L70 126M81 83L57 92" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".85"/>
+    </svg>
+    <div class="eyebrow"><span class="date" id="eventDate"></span><span id="day"></span><i></i> 羽毛球 · 六队循环</div>
+    <h1 id="cupTitle"></h1>
+    <div class="summary"><div id="progress"></div><button id="sync" aria-label="刷新并检查同步">连接中</button></div>
+    <div class="track"><div id="fill"></div></div>
+  </header>
+  <div class="layout">
+    <div id="left">
+      <section id="board"></section>
+      <section id="recent"></section>
+    </div>
+    <section id="fixtures">
+      <div class="sectiontitle"><h2 id="entry">对阵记分</h2><div class="control" id="mode"></div></div>
+      <div id="groups"></div>
+      <div id="filters"></div>
+      <div id="matches"></div>
+      <div id="pairs"></div>
+    </section>
+    <section id="mobileRecent"></section>
+  </div>
+  <footer><div id="tools"></div><div id="meta"></div></footer>
+</main>
+<nav aria-label="快捷导航" id="nav"></nav>
+<dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+<dialog id="rosterBox" aria-labelledby="rosterTitle"></dialog>
+<dialog id="clearBox" aria-labelledby="clearTitle">
+  <h2 id="clearTitle">清空全部记录</h2>
+  <p>正式场和练习场将一起清空。所有比分、签名、修改历史和服务器自动备份都会删除，无法撤销。名单、对阵和链接保留。</p>
+  <label>清空密码<input id="secret" type="password" placeholder="请输入密码" autocomplete="off" maxlength="128" enterkeyhint="done"></label>
+  <div id="resetMsg" role="alert"></div>
+  <div><button id="closeClear">返回</button><button id="confirmClear" disabled>确认全部清空</button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script nonce="__NONCE__">
+'use strict';
+const boot=/*BOOT*/;
+/*MODEL*/
+/*APP*/
+</script>
+</body>
+</html>

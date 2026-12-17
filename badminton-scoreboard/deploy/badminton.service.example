@@ -1,0 +1,23 @@
+[Unit]
+Description=Badminton scoreboard
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=badminton
+StateDirectoryMode=0700
+WorkingDirectory=/opt/badminton
+Environment=DATA=/var/lib/badminton
+Environment=SITE=https://scores.example.org
+ExecStart=/usr/bin/node /opt/badminton/server.mjs
+Restart=on-failure
+RestartSec=2
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

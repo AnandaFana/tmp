@@ -1,0 +1,23 @@
+{
+  "title": "青羽杯团体赛",
+  "date": "2026-06-06",
+  "teams": "ABCDEF",
+  "rosterVersion": 1,
+  "groups": [
+    {
+      "name": "混双 A",
+      "order": "ABCDEF",
+      "pairs": {"A":"A1 / A5","B":"B1 / B5","C":"C1 / C5","D":"D1 / D5","E":"E1 / E5","F":"F1 / F5"}
+    },
+    {
+      "name": "混双 B",
+      "order": "ABCDEF",
+      "pairs": {"A":"A2 / A6","B":"B2 / B6","C":"C2 / C6","D":"D2 / D6","E":"E2 / E6","F":"F2 / F6"}
+    },
+    {
+      "name": "男双",
+      "order": "ABCDEF",
+      "pairs": {"A":"A3 / A4","B":"B3 / B4","C":"C3 / C4","D":"D3 / D4","E":"E3 / E4","F":"F3 / F4"}
+    }
+  ]
+}
